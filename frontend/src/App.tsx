@@ -21,9 +21,14 @@ function App() {
       setQrImage(imageUrl);
       setStep('verify');
     } catch (err) {
+      const errorResponse = (err as any).response;
       // The error response is a blob, so we need to convert it to JSON
-      if ((err as any).response && (err as any).response.data instanceof Blob) {
-        const errorBlob = (err as any).response.data as Blob;
+      if (errorResponse && errorResponse.data instanceof Blob) {
+        if (errorResponse.status == 404) {
+          setMessage('Service not available. Please try later.');
+          return;
+        }
+        const errorBlob = errorResponse.data as Blob;
         const errorText = await errorBlob.text();
         try {
           const errorJson = JSON.parse(errorText);
