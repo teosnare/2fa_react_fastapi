@@ -8,17 +8,17 @@ import io
 from loguru import logger
 import json
 import os
+import datetime
 from fastapi.middleware.cors import CORSMiddleware
+from tinydb import TinyDB, where
 
 logger.remove()
 logger.add(sys.stderr, level="INFO") 
 logger.info("Starting FastAPI application")
 
 # Load users from file if it exists SECURITY RISK: this is not secure, we should use a database or a more secure storage !!! 
-if os.path.exists("users.json"):
-    users = json.load(open("users.json"))
-else:
-    users = {}
+db = TinyDB("db.json")
+userTable = db.table("users")
 
 
 class RegisterRequest(BaseModel):
@@ -35,14 +35,18 @@ router = APIRouter(
 @router.post("/register")
 def register_user(req: RegisterRequest):
     logger.info(f"Registering user: {req.username}")
-    if req.username in users:
+
+    users = userTable.search(where("name") == req.username)
+
+    if len(users) > 0:
         logger.error(f"User already exists: {req.username}")
         raise HTTPException(status_code=400, detail="User already exists")
 
     # Generate a secret for TOTP
     secret = pyotp.random_base32()
     logger.debug(f"Generated secret: {secret}")
-    users[req.username] = {"secret": secret}
+    userTable.insert({'name': req.username, 'secret': secret})
+
     # Create provisioning URI
     uri = pyotp.totp.TOTP(secret).provisioning_uri(name=req.username, issuer_name="MyFastAPIApp")
     logger.debug(f"Provisioning URI: {uri}")
@@ -59,14 +63,23 @@ def register_user(req: RegisterRequest):
 @router.post("/verify")
 def verify_2fa(req: VerifyRequest):
     logger.info(f"Verifying 2FA for user: {req.username}")
-    user = users.get(req.username)
-    if not user:
+    users = userTable.search(where("name") == req.username)
+    if len(users) == 0:
         logger.error(f"User not found: {req.username}")
         raise HTTPException(status_code=404, detail="User not found")
+    
+    user = users[0]
 
     totp = pyotp.TOTP(user["secret"])
     if totp.verify(req.token, valid_window=1):
         logger.info(f"2FA verification successful for user: {req.username}")
+        userTable.update({'verified': datetime.datetime.utcnow().timestamp()}, where("name") == req.username)
+
+        #reload user for debug purposes
+        users = userTable.search(where("name") == req.username)
+        user = users[0]
+
+        logger.info(f"User verified: {user}")
         return {"success": True, "message": "✅ 2FA verification successful"}
     else:
         logger.error(f"Invalid 2FA code for user: {req.username}")
