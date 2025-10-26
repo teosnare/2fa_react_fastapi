@@ -15,7 +15,8 @@ logger.remove()
 logger.add(sys.stderr, level="INFO") 
 logger.info("Starting FastAPI application")
 
-userdata = UserData("mongodb://user:pass@mongodb:27017/", "tutorial_2fa")
+db_host = os.getenv("MONGODB_HOST", "mongodb")
+userdata = UserData("mongodb://user:pass@" + db_host + ":27017/", "tutorial_2fa")
  
 class RegisterRequest(BaseModel):
     username: str
