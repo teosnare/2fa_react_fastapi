@@ -18,6 +18,7 @@ A modern Two-Factor Authentication (2FA) application built with React frontend a
 - **2FA Library**: PyOTP for TOTP generation and verification
 - **QR Code**: QRCode library for authenticator app integration
 - **Containerization**: Docker + Docker Compose
+- **Database**: MongoDB
 
 ## 📋 Prerequisites
 
@@ -68,6 +69,7 @@ A modern Two-Factor Authentication (2FA) application built with React frontend a
    ```bash
    poetry run uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
    ```
+   You can also use the environment variable `MONGODB_HOST` to set the MongoDB development host, or use the `backend_dev.sh` script to launch a docker instance of MongoDB alongside the FastAPI server.
 
 #### Frontend Setup
 
@@ -145,6 +147,7 @@ Verify a 2FA token.
 ├── backend/
 │   ├── src/
 │   │   └── main.py          # FastAPI application
+│   │   └── user_data.py     # User database module
 │   ├── pyproject.toml       # Python dependencies
 │   └── Dockerfile           # Backend container config
 ├── frontend/
