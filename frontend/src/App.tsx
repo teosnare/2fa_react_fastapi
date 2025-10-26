@@ -35,7 +35,7 @@ function App() {
         try {
           const errorJson = JSON.parse(errorText);
           if (errorJson.detail=="User already exists") {
-            setStep('verify');
+            setStep('authenticate');
             return;
           }
           setMessage(errorJson.detail || 'Registration failed');
@@ -94,6 +94,26 @@ function App() {
         <>
           <p>📲 Scan this QR code with Microsoft Authenticator:</p>
           {qrImage && <img src={qrImage} alt="QR Code" style={{ marginBottom: 20 }} />}
+          <br />
+          <input
+            placeholder="Enter 6-digit code"
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+            maxLength={6}
+            style={{ padding: 10, width: 200 }}
+          />
+          <button onClick={handleVerify} style={{ marginLeft: 10, padding: 10 }}>
+            Verify Code
+          </button>
+        </>
+      )}
+
+      {step === 'authenticate' && (
+        <>
+          <p>
+            User <b>{username}</b> already exists.<br/>
+            Please enter OTP from Microsoft Authenticator:
+          </p>
           <br />
           <input
             placeholder="Enter 6-digit code"
