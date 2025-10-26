@@ -8,19 +8,15 @@ import io
 from loguru import logger
 import json
 import os
-import datetime
 from fastapi.middleware.cors import CORSMiddleware
-from tinydb import TinyDB, where
+from src.user_data import UserData
 
 logger.remove()
 logger.add(sys.stderr, level="INFO") 
 logger.info("Starting FastAPI application")
 
-# Load users from file if it exists SECURITY RISK: this is not secure, we should use a database or a more secure storage !!! 
-db = TinyDB("db.json")
-userTable = db.table("users")
-
-
+userdata = UserData("./data/db.json")
+ 
 class RegisterRequest(BaseModel):
     username: str
 
@@ -36,16 +32,14 @@ router = APIRouter(
 def register_user(req: RegisterRequest):
     logger.info(f"Registering user: {req.username}")
 
-    users = userTable.search(where("name") == req.username)
-
-    if len(users) > 0:
+    if userdata.userExists(req.username):
         logger.error(f"User already exists: {req.username}")
         raise HTTPException(status_code=400, detail="User already exists")
 
     # Generate a secret for TOTP
     secret = pyotp.random_base32()
     logger.debug(f"Generated secret: {secret}")
-    userTable.insert({'name': req.username, 'secret': secret})
+    userdata.createUser(req.username, secret)
 
     # Create provisioning URI
     uri = pyotp.totp.TOTP(secret).provisioning_uri(name=req.username, issuer_name="MyFastAPIApp")
@@ -56,28 +50,24 @@ def register_user(req: RegisterRequest):
     buf = io.BytesIO()
     img.save(buf, format='PNG')
     buf.seek(0)
-    json.dump(users, open("users.json", "w"))
-
+ 
     return StreamingResponse(buf, media_type="image/png")
 
 @router.post("/verify")
 def verify_2fa(req: VerifyRequest):
     logger.info(f"Verifying 2FA for user: {req.username}")
-    users = userTable.search(where("name") == req.username)
-    if len(users) == 0:
+    user = userdata.findUser(req.username)
+    if user is None:
         logger.error(f"User not found: {req.username}")
         raise HTTPException(status_code=404, detail="User not found")
     
-    user = users[0]
-
     totp = pyotp.TOTP(user["secret"])
     if totp.verify(req.token, valid_window=1):
         logger.info(f"2FA verification successful for user: {req.username}")
-        userTable.update({'verified': datetime.datetime.utcnow().timestamp()}, where("name") == req.username)
+        userdata.setUserVerified(req.username)
 
         #reload user for debug purposes
-        users = userTable.search(where("name") == req.username)
-        user = users[0]
+        user = userdata.findUser(req.username)
 
         logger.info(f"User verified: {user}")
         return {"success": True, "message": "✅ 2FA verification successful"}
