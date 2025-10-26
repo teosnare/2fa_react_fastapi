@@ -1,30 +1,32 @@
-from tinydb import TinyDB, where
+import pymongo
 import datetime
 
-# Load users from file if it exists SECURITY RISK: this is not secure, we should use a database or a more secure storage !!! 
 
 class UserData:
+    client = None
     db = None
-    userTable = None
+    userCollection = None
 
-    def __init__(self, dbpath):
-        self.db = TinyDB(dbpath, sort_keys=True, indent=2)
-        self.userTable = self.db.table("users")
+    def __init__(self, connection_string, dbname):
+        self.client = pymongo.MongoClient(connection_string)
+        self.db = self.client[dbname]
+        self.userCollection = self.db["users"]
 
     def findUser(self, name):
-        users = self.userTable.search(where("name") == name)
-        if len(users) > 0:
-            return users[0]
-        return None
+        query = { "name": name }
+        user = self.userCollection.find_one(query)
+        return user
 
     def userExists(self, name):
-        users = self.userTable.search(where("name") == name)
-        if len(users) > 0:
-            return True
-        return False
+        user = self.findUser(name)
+        if user is None:
+            return False
+        return True
 
     def createUser(self, name, secret):
-        self.userTable.insert({'name': name, 'secret': secret})
+        self.userCollection.insert_one({'name': name, 'secret': secret})
 
     def setUserVerified(self, name):
-        self.userTable.update({'verified': datetime.datetime.utcnow().timestamp()}, where("name") == name)
+        query = { "name": name }
+        newvalues = { "$set": {'verified': datetime.datetime.utcnow().timestamp()} }
+        self.userCollection.update_one(query, newvalues)
