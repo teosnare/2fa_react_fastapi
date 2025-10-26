@@ -48,7 +48,7 @@ def register_user(req: RegisterRequest):
     # Generate QR code as image in memory
     img = qrcode.make(uri)
     buf = io.BytesIO()
-    img.save(buf, format='PNG')
+    img.save(buf, format="PNG")
     buf.seek(0)
  
     return StreamingResponse(buf, media_type="image/png")
@@ -61,10 +61,16 @@ def verify_2fa(req: VerifyRequest):
         logger.error(f"User not found: {req.username}")
         raise HTTPException(status_code=404, detail="User not found")
     
+    verified = (("verified" in user) and (user["verified"] > 0))
+
     totp = pyotp.TOTP(user["secret"])
     if totp.verify(req.token, valid_window=1):
         logger.info(f"2FA verification successful for user: {req.username}")
-        userdata.setUserVerified(req.username)
+
+        if not verified:
+            userdata.setUserVerified(req.username)
+        else:
+            userdata.logUserAuthentication(req.username)
 
         #reload user for debug purposes
         user = userdata.findUser(req.username)

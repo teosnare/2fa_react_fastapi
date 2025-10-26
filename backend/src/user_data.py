@@ -1,6 +1,9 @@
 import pymongo
 import datetime
+import math
 
+def now():
+    return math.trunc(datetime.datetime.utcnow().timestamp() * 1000)
 
 class UserData:
     client = None
@@ -24,9 +27,17 @@ class UserData:
         return True
 
     def createUser(self, name, secret):
-        self.userCollection.insert_one({'name': name, 'secret': secret})
+        self.userCollection.insert_one({"name": name, "secret": secret})
 
     def setUserVerified(self, name):
         query = { "name": name }
-        newvalues = { "$set": {'verified': datetime.datetime.utcnow().timestamp()} }
+        timestamp_ms = now()
+        newvalues = { "$set": {"verified": timestamp_ms, "last_login": timestamp_ms} }
         self.userCollection.update_one(query, newvalues)
+
+    def logUserAuthentication(self, name):
+        query = { "name": name }
+        timestamp_ms = now()
+        newvalues = { "$set": {"last_login": timestamp_ms} }
+        self.userCollection.update_one(query, newvalues)
+
