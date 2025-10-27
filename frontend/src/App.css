@@ -25,3 +25,42 @@
 .read-the-docs {
   color: #888;
 }
+
+.enter-code {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+
+.enter-code input {
+  width: 56px;
+  height: 64px;
+  font-size: 28px;
+  font-weight: 600;
+  text-align: center;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #0f1724;
+  /* dark background */
+  color: #fff;
+  outline: none;
+  transition: box-shadow 0.12s ease, transform 0.08s ease;
+}
+
+
+.enter-code input:focus {
+  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.12);
+  border-color: rgba(99, 102, 241, 0.6);
+}
+
+
+@media (max-width: 420px) {
+  .enter-code input {
+    width: 44px;
+    height: 52px;
+    font-size: 22px;
+  }
+}

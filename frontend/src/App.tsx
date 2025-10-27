@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import axios from 'axios';
+import useDigitInput from 'react-digit-input';
+import './App.css';
 
 if (import.meta.env.DEV) {
   axios.defaults.baseURL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000';
@@ -8,9 +10,15 @@ if (import.meta.env.DEV) {
 function App() {
   const [username, setUsername] = useState('');
   const [qrImage, setQrImage] = useState<string | null>(null);
-  const [token, setToken] = useState('');
   const [step, setStep] = useState('register');
   const [message, setMessage] = useState('');
+  const [value, onChange] = useState('');
+  const digits = useDigitInput({
+    acceptedCharacters: /^[0-9]$/,
+    length: 6,
+    value,
+    onChange,
+  });
 
   const handleRegister = async () => {
     try {
@@ -52,7 +60,7 @@ function App() {
     try {
       const response = await axios.post('/api/verify', {
         username,
-        token,
+        "token": value,
       });
 
       setMessage(response.data.message);
@@ -60,6 +68,17 @@ function App() {
       setMessage((err as any).response?.data?.detail || 'Verification failed');
     }
   };
+
+  const renderDigitInput = () => {
+    return <div className="enter-code">
+            <input inputMode="decimal" autoFocus {...digits[0]} />
+            <input inputMode="decimal" {...digits[1]} />
+            <input inputMode="decimal" {...digits[2]} />
+            <input inputMode="decimal" {...digits[3]} />
+            <input inputMode="decimal" {...digits[4]} />
+            <input inputMode="decimal" {...digits[5]} />
+          </div>;
+  }
 
   return (
     <div
@@ -84,7 +103,7 @@ function App() {
             onChange={(e) => setUsername(e.target.value)}
             style={{ padding: 10, width: 200 }}
           />
-          <button onClick={handleRegister} style={{ marginLeft: 10, padding: 10 }}>
+          <button onClick={handleRegister} style={{ marginTop: 20, padding: 10 }}>
             Register
           </button>
         </>
@@ -93,16 +112,12 @@ function App() {
       {step === 'verify' && (
         <>
           <p>📲 Scan this QR code with Microsoft Authenticator:</p>
-          {qrImage && <img src={qrImage} alt="QR Code" style={{ marginBottom: 20 }} />}
+          {qrImage && <img src={qrImage} alt="QR Code" style={{ marginBottom: 20, maxWidth: 300 }} />}
           <br />
-          <input
-            placeholder="Enter 6-digit code"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            maxLength={6}
-            style={{ padding: 10, width: 200 }}
-          />
-          <button onClick={handleVerify} style={{ marginLeft: 10, padding: 10 }}>
+          <p>Enter the 6-digit OTP code for validation:</p>
+          <>{renderDigitInput()}</>
+          <br />
+          <button onClick={handleVerify} style={{ marginTop: 20, padding: 10 }}>
             Verify Code
           </button>
         </>
@@ -115,14 +130,9 @@ function App() {
             Please enter OTP from Microsoft Authenticator:
           </p>
           <br />
-          <input
-            placeholder="Enter 6-digit code"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            maxLength={6}
-            style={{ padding: 10, width: 200 }}
-          />
-          <button onClick={handleVerify} style={{ marginLeft: 10, padding: 10 }}>
+          <>{renderDigitInput()}</>
+          <br />
+          <button onClick={handleVerify} style={{ marginTop: 20, padding: 10 }}>
             Verify Code
           </button>
         </>
