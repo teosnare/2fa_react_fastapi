@@ -9,6 +9,7 @@ from loguru import logger
 import json
 import os
 from fastapi.middleware.cors import CORSMiddleware
+from contextlib import asynccontextmanager
 from src.user_data import UserData
 
 logger.remove()
@@ -16,8 +17,7 @@ logger.add(sys.stderr, level="INFO")
 logger.info("Starting FastAPI application")
 
 db_host = os.getenv("MONGODB_HOST", "mongodb")
-userdata = UserData("mongodb://user:pass@" + db_host + ":27017/", "tutorial_2fa")
- 
+
 class RegisterRequest(BaseModel):
     username: str
 
@@ -29,18 +29,30 @@ router = APIRouter(
     prefix="/api",
 )
 
+
+# define a lifespan method for fastapi
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Start the database connection
+    app.userdata = UserData()
+    await app.userdata.connect("mongodb://user:pass@" + db_host + ":27017/", "tutorial_2fa")
+    yield
+    # Close the database connection
+    await app.userdata.close()
+
+
 @router.post("/register")
 async def register_user(req: RegisterRequest):
     logger.info(f"Registering user: {req.username}")
 
-    if await userdata.userExists(req.username):
+    if await app.userdata.userExists(req.username):
         logger.error(f"User already exists: {req.username}")
         raise HTTPException(status_code=400, detail="User already exists")
 
     # Generate a secret for TOTP
     secret = pyotp.random_base32()
     logger.debug(f"Generated secret: {secret}")
-    await userdata.createUser(req.username, secret)
+    await app.userdata.createUser(req.username, secret)
 
     # Create provisioning URI
     uri = pyotp.totp.TOTP(secret).provisioning_uri(name=req.username, issuer_name="MyFastAPIApp")
@@ -57,7 +69,7 @@ async def register_user(req: RegisterRequest):
 @router.post("/verify")
 async def verify_2fa(req: VerifyRequest):
     logger.info(f"Verifying 2FA for user: {req.username}")
-    user = await userdata.findUser(req.username)
+    user = await app.userdata.findUser(req.username)
     if user is None:
         logger.error(f"User not found: {req.username}")
         raise HTTPException(status_code=404, detail="User not found")
@@ -69,12 +81,12 @@ async def verify_2fa(req: VerifyRequest):
         logger.info(f"2FA verification successful for user: {req.username}")
 
         if not verified:
-            await userdata.setUserVerified(req.username)
+            await app.userdata.setUserVerified(req.username)
         else:
-            await userdata.logUserAuthentication(req.username)
+            await app.userdata.logUserAuthentication(req.username)
 
         #reload user for debug purposes
-        user = await userdata.findUser(req.username)
+        user = await app.userdata.findUser(req.username)
 
         logger.info(f"User verified: {user}")
         return {"success": True, "message": "✅ 2FA verification successful"}
@@ -83,8 +95,7 @@ async def verify_2fa(req: VerifyRequest):
         raise HTTPException(status_code=401, detail="❌ Invalid 2FA code")
 
 
-
-app = FastAPI()
+app: FastAPI = FastAPI(lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"], 

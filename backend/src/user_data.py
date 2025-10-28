@@ -10,10 +10,13 @@ class UserData:
     db = None
     userCollection = None
 
-    def __init__(self, connection_string, dbname):
+    async def connect(self, connection_string, dbname):
         self.client = AsyncIOMotorClient(connection_string)
         self.db = self.client[dbname]
         self.userCollection = self.db["users"]
+
+    async def close(self):
+        self.client.close()
 
     async def findUser(self, name):
         query = { "name": name }
