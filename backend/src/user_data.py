@@ -1,6 +1,6 @@
-import pymongo
 import datetime
 import math
+from motor.motor_asyncio import AsyncIOMotorClient
 
 def now():
     return math.trunc(datetime.datetime.utcnow().timestamp() * 1000)
@@ -11,33 +11,33 @@ class UserData:
     userCollection = None
 
     def __init__(self, connection_string, dbname):
-        self.client = pymongo.MongoClient(connection_string)
+        self.client = AsyncIOMotorClient(connection_string)
         self.db = self.client[dbname]
         self.userCollection = self.db["users"]
 
-    def findUser(self, name):
+    async def findUser(self, name):
         query = { "name": name }
-        user = self.userCollection.find_one(query)
+        user = await self.userCollection.find_one(query)
         return user
 
-    def userExists(self, name):
-        user = self.findUser(name)
+    async def userExists(self, name):
+        user = await self.findUser(name)
         if user is None:
             return False
         return True
 
-    def createUser(self, name, secret):
-        self.userCollection.insert_one({"name": name, "secret": secret})
+    async def createUser(self, name, secret):
+        await self.userCollection.insert_one({"name": name, "secret": secret})
 
-    def setUserVerified(self, name):
+    async def setUserVerified(self, name):
         query = { "name": name }
         timestamp_ms = now()
         newvalues = { "$set": {"verified": timestamp_ms, "last_login": timestamp_ms} }
-        self.userCollection.update_one(query, newvalues)
+        await self.userCollection.update_one(query, newvalues)
 
-    def logUserAuthentication(self, name):
+    async def logUserAuthentication(self, name):
         query = { "name": name }
         timestamp_ms = now()
         newvalues = { "$set": {"last_login": timestamp_ms} }
-        self.userCollection.update_one(query, newvalues)
+        await self.userCollection.update_one(query, newvalues)
 

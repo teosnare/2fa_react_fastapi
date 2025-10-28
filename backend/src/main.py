@@ -30,17 +30,17 @@ router = APIRouter(
 )
 
 @router.post("/register")
-def register_user(req: RegisterRequest):
+async def register_user(req: RegisterRequest):
     logger.info(f"Registering user: {req.username}")
 
-    if userdata.userExists(req.username):
+    if await userdata.userExists(req.username):
         logger.error(f"User already exists: {req.username}")
         raise HTTPException(status_code=400, detail="User already exists")
 
     # Generate a secret for TOTP
     secret = pyotp.random_base32()
     logger.debug(f"Generated secret: {secret}")
-    userdata.createUser(req.username, secret)
+    await userdata.createUser(req.username, secret)
 
     # Create provisioning URI
     uri = pyotp.totp.TOTP(secret).provisioning_uri(name=req.username, issuer_name="MyFastAPIApp")
@@ -55,9 +55,9 @@ def register_user(req: RegisterRequest):
     return StreamingResponse(buf, media_type="image/png")
 
 @router.post("/verify")
-def verify_2fa(req: VerifyRequest):
+async def verify_2fa(req: VerifyRequest):
     logger.info(f"Verifying 2FA for user: {req.username}")
-    user = userdata.findUser(req.username)
+    user = await userdata.findUser(req.username)
     if user is None:
         logger.error(f"User not found: {req.username}")
         raise HTTPException(status_code=404, detail="User not found")
@@ -69,12 +69,12 @@ def verify_2fa(req: VerifyRequest):
         logger.info(f"2FA verification successful for user: {req.username}")
 
         if not verified:
-            userdata.setUserVerified(req.username)
+            await userdata.setUserVerified(req.username)
         else:
-            userdata.logUserAuthentication(req.username)
+            await userdata.logUserAuthentication(req.username)
 
         #reload user for debug purposes
-        user = userdata.findUser(req.username)
+        user = await userdata.findUser(req.username)
 
         logger.info(f"User verified: {user}")
         return {"success": True, "message": "✅ 2FA verification successful"}

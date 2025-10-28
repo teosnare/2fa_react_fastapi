@@ -14,7 +14,8 @@ dependencies = [
     "qrcode[pil] (>=8.2,<9.0)",
     "python-multipart (>=0.0.20,<0.0.21)",
     "loguru (>=0.7.3,<0.8.0)",
-    "pymongo (>=4.15.3,<4.16)"
+    "pymongo (>=4.8.0,<=4.8.0)",
+    "motor(>=3.4.0,<=3.4.0)"
 ]
 
 
