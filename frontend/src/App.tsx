@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import axios from 'axios';
 import useDigitInput from 'react-digit-input';
+import './Content';
 import './App.css';
+import Content from './Content';
 
 if (import.meta.env.DEV) {
   axios.defaults.baseURL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000';
@@ -61,9 +63,12 @@ function App() {
       const response = await axios.post('/api/verify', {
         username,
         "token": value,
-      });
+      }, {withCredentials: true});
 
       setMessage(response.data.message);
+
+      setStep("mainmenu");
+            
     } catch (err) {
       setMessage((err as any).response?.data?.detail || 'Verification failed');
     }
@@ -135,6 +140,13 @@ function App() {
           <button onClick={handleVerify} style={{ marginTop: 20, padding: 10 }}>
             Verify Code
           </button>
+        </>
+      )}
+
+      {step === 'mainmenu' && (
+        <>
+        <p>Welcome</p>
+        <Content />
         </>
       )}
 

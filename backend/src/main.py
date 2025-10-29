@@ -1,6 +1,7 @@
 import sys
-from fastapi import APIRouter, FastAPI, HTTPException, Form, Cookie, Response
+from fastapi import APIRouter, FastAPI, HTTPException, Form, Cookie, Response, Request, Depends
 from fastapi.responses import StreamingResponse
+from typing import Optional
 from pydantic import BaseModel
 import pyotp
 import qrcode
@@ -27,6 +28,10 @@ class RegisterRequest(BaseModel):
 class VerifyRequest(BaseModel):
     username: str
     token: str
+
+class UserOut(BaseModel):
+    id: str
+    username: str
     
 router = APIRouter(
     prefix="/api",
@@ -42,6 +47,51 @@ async def lifespan(app: FastAPI):
     yield
     # Close the database connection
     await app.userdata.close()
+
+
+async def get_current_user(
+    request: Request,
+    response: Response,
+    session_cookie: Optional[str] = Cookie(default=None, alias=SESSION_COOKIE_NAME)
+):
+    logger.debug(f"get_current_user")
+    """Recupera e valida la sessione. Se valida, estende la scadenza e rinnova il cookie."""
+    session_id = session_cookie
+    if not session_id:
+        auth = request.headers.get("Authorization")
+        if auth and auth.lower().startswith("bearer "):
+            session_id = auth.split(" ", 1)[1].strip()
+
+    if not session_id:
+        logger.debug(f"No session provided")
+        raise HTTPException(status_code=401, detail="No session provided")
+
+
+    session = await app.userdata.get_valid_session(session_id)
+    if not session:
+        logger.debug(f"Invalid or expired session: {session_id}")
+        raise HTTPException(status_code=401, detail="Invalid or expired session")
+
+    # Sliding expiration: estende la scadenza
+    await app.userdata.extend_session(session_id, SESSION_EXPIRE_SECONDS)
+
+    # Rinnova cookie lato client
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=session_id,
+        httponly=True,
+        samesite="lax",
+        max_age=SESSION_EXPIRE_SECONDS,
+        # secure=True  # Abilita in produzione con HTTPS
+    )
+
+    user = await app.userdata.get_user_by_id(session["user_id"])
+    if not user:
+        await app.userdata.delete_session(session_id)
+        raise HTTPException(status_code=401, detail="User not found for session")
+
+    return user
+
 
 
 @router.post("/register")
@@ -102,10 +152,14 @@ async def verify_2fa(req: VerifyRequest, response: Response):
         )
 
         logger.info(f"User verified: {user}")
-        return {"success": True, "message": "✅ 2FA verification successful"}
+        return {"success": True, "message": "✅ 2FA verification successful", "secret": session["session_id"]}
     else:
         logger.error(f"Invalid 2FA code for user: {req.username}")
         raise HTTPException(status_code=401, detail="❌ Invalid 2FA code")
+
+@router.post("/me")
+async def me(current_user=Depends(get_current_user)):
+    return UserOut(id=str(current_user["_id"]), username=current_user["name"])
 
 
 app: FastAPI = FastAPI(lifespan=lifespan)

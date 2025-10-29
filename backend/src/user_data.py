@@ -67,25 +67,25 @@ class UserData:
         await self.session_collection.insert_one(doc)
         return doc
 
-    async def delete_session(session_id: str):
+    async def delete_session(self, session_id: str):
         await self.session_collection.delete_one({"session_id": session_id})
 
-    async def get_session(session_id: str):
+    async def get_session(self, session_id: str):
         return await self.session_collection.find_one({"session_id": session_id})
 
-    async def get_user_by_id(user_id: str):
-        return await self.users_collection.find_one({"_id": user_id})
+    async def get_user_by_id(self, user_id: str):
+        return await self.user_collection.find_one({"_id": user_id})
 
-    async def is_valid_session(self, session_id: str):
+    async def get_valid_session(self, session_id: str):
         session = await self.session_collection.find_one( {"session_id": session_id} )
         if session is None:
-            return False
+            return None
         timestamp = now()
         expires_at = session["expires_at"]
         if expires_at and expires_at < timestamp:
             await self.delete_session(session_id)
-            return False
-        return True
+            return None
+        return session
          
     async def extend_session(self, session_id: str, timeout: int):
         timestamp = now()
