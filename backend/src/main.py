@@ -1,5 +1,5 @@
 import sys
-from fastapi import APIRouter, FastAPI, HTTPException, Form
+from fastapi import APIRouter, FastAPI, HTTPException, Form, Cookie, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 import pyotp
@@ -16,7 +16,10 @@ logger.remove()
 logger.add(sys.stderr, level="INFO") 
 logger.info("Starting FastAPI application")
 
-db_host = os.getenv("MONGODB_HOST", "mongodb")
+MONGODB_HOST = os.getenv("MONGODB_HOST", "mongodb")
+SESSION_EXPIRE_SECONDS = int(os.getenv("SESSION_EXPIRE_SECONDS", 3600))  # 1 ora
+SESSION_COOKIE_NAME = os.getenv("SESSION_COOKIE_NAME", "session_id")
+
 
 class RegisterRequest(BaseModel):
     username: str
@@ -35,7 +38,7 @@ router = APIRouter(
 async def lifespan(app: FastAPI):
     # Start the database connection
     app.userdata = UserData()
-    await app.userdata.connect("mongodb://user:pass@" + db_host + ":27017/", "tutorial_2fa")
+    await app.userdata.connect("mongodb://user:pass@" + MONGODB_HOST + ":27017/", "tutorial_2fa")
     yield
     # Close the database connection
     await app.userdata.close()
@@ -45,14 +48,14 @@ async def lifespan(app: FastAPI):
 async def register_user(req: RegisterRequest):
     logger.info(f"Registering user: {req.username}")
 
-    if await app.userdata.userExists(req.username):
+    if await app.userdata.user_exists(req.username):
         logger.error(f"User already exists: {req.username}")
         raise HTTPException(status_code=400, detail="User already exists")
 
     # Generate a secret for TOTP
     secret = pyotp.random_base32()
     logger.debug(f"Generated secret: {secret}")
-    await app.userdata.createUser(req.username, secret)
+    await app.userdata.create_user(req.username, secret)
 
     # Create provisioning URI
     uri = pyotp.totp.TOTP(secret).provisioning_uri(name=req.username, issuer_name="MyFastAPIApp")
@@ -67,9 +70,9 @@ async def register_user(req: RegisterRequest):
     return StreamingResponse(buf, media_type="image/png")
 
 @router.post("/verify")
-async def verify_2fa(req: VerifyRequest):
+async def verify_2fa(req: VerifyRequest, response: Response):
     logger.info(f"Verifying 2FA for user: {req.username}")
-    user = await app.userdata.findUser(req.username)
+    user = await app.userdata.find_user(req.username)
     if user is None:
         logger.error(f"User not found: {req.username}")
         raise HTTPException(status_code=404, detail="User not found")
@@ -81,12 +84,22 @@ async def verify_2fa(req: VerifyRequest):
         logger.info(f"2FA verification successful for user: {req.username}")
 
         if not verified:
-            await app.userdata.setUserVerified(req.username)
+            await app.userdata.set_user_verified(req.username)
         else:
-            await app.userdata.logUserAuthentication(req.username)
+            await app.userdata.log_user_authentication(req.username)
 
         #reload user for debug purposes
-        user = await app.userdata.findUser(req.username)
+        user = await app.userdata.find_user(req.username)
+
+        session = await app.userdata.create_session(user["_id"], SESSION_EXPIRE_SECONDS)
+
+        response.set_cookie(
+            key=SESSION_COOKIE_NAME,
+            value=session["session_id"],
+            httponly=True,
+            samesite="lax",
+            max_age=SESSION_EXPIRE_SECONDS,
+        )
 
         logger.info(f"User verified: {user}")
         return {"success": True, "message": "✅ 2FA verification successful"}
